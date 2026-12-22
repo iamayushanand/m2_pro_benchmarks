@@ -99,10 +99,11 @@ print("Device: \(device.name)")
 print("threadExecutionWidth: \(pso.threadExecutionWidth), maxTotalThreadsPerThreadgroup: \(pso.maxTotalThreadsPerThreadgroup)")
 
 let sizesKiB: [Int] = [
-    8, 16, 32, 64, 128, 192, 256, 384, 512, 768,
-    1024, 1280, 1536, 2048, 3072, 4096, 6144,
-    8192, 10240, 12288, 16384, 24576, 32768,
-    65536, 131072, 262144
+    8, 16, 32, 64, 128, 256, 512, 768,
+    1024, 1280, 1536, 1792, 2048, 2560, 3072, 4096,
+    5120, 6144, 7168, 7680, 8192, 8704, 9216, 10240,
+    12288, 14336, 16384, 24576, 32768, 49152,
+    65536, 98304, 131072, 196608, 262144
 ]
 
 let maxBytes = sizesKiB.last! * 1024

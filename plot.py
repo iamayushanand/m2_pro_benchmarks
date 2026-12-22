@@ -8,34 +8,39 @@ OUT_SVG = Path("results/cache_bandwidth.svg")
 rows = []
 with CSV_PATH.open() as f:
     for r in csv.DictReader(f):
-        rows.append((int(r["size_kib"]), float(r["bandwidth_gbps"])))
+        rows.append((int(r["size_kib"]) / 1024.0, float(r["bandwidth_gbps"])))  # (MiB, GB/s)
 
-W, H = 920, 480
-ML, MR, MT, MB = 78, 36, 56, 68
+left_rows = [(m, bw) for m, bw in rows if m <= 16.0]
+right_rows = [(m, bw) for m, bw in rows if m >= 16.0]
+
+W, H = 860, 640
+ML, MR = 74, 30
 PW = W - ML - MR
-PH = H - MT - MB
 
-min_log = math.log2(rows[0][0])
-max_log = math.log2(rows[-1][0])
-max_bw = max(bw for _, bw in rows)
-# Round y-axis ceiling nicely
-y_step = 200 if max_bw > 800 else (100 if max_bw > 400 else 50)
-y_max = math.ceil((max_bw * 1.12) / y_step) * y_step
+# Panel A (top): 0 to 16 MiB (linear)
+A_TOP, A_H = 86, 225
+# Panel B (bottom): 16 to 256 MiB (linear, zoomed Y: 0-180 GB/s)
+B_TOP, B_H = 384, 196
 
-def x_pos(kib: float) -> float:
-    return ML + ((math.log2(kib) - min_log) / (max_log - min_log)) * PW
+A_XMAX = 16.0
+A_YMAX = math.ceil((max(bw for _, bw in left_rows) * 1.12) / 200) * 200
 
-def y_pos(bw: float) -> float:
-    return MT + PH - (bw / y_max) * PH
+def ax(mib: float) -> float:
+    return ML + (mib / A_XMAX) * PW
 
-# Reference x ticks (powers of 2 from 8 KiB to 256 MiB)
-x_ticks = [
-    (8, "8K"), (32, "32K"), (128, "128K"), (512, "512K"),
-    (1024, "1M"), (2048, "2M"), (4096, "4M"), (8192, "8M"),
-    (16384, "16M"), (32768, "32M"), (65536, "64M"), (262144, "256M")
-]
+def ay(bw: float) -> float:
+    return A_TOP + A_H - (bw / A_YMAX) * A_H
 
-parts = [f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Apple M2 GPU Memory Read Bandwidth vs Working Set Size">
+B_XMIN, B_XMAX = 16.0, 256.0
+B_YMAX = 180.0
+
+def bx(mib: float) -> float:
+    return ML + ((mib - B_XMIN) / (B_XMAX - B_XMIN)) * PW
+
+def by(bw: float) -> float:
+    return B_TOP + B_H - (bw / B_YMAX) * B_H
+
+parts = [f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Apple M2 GPU Read Bandwidth across L1, GPU LLC, SLC, and Unified DRAM">
 <style>
   :root {{
     --bg: #ffffff;
@@ -44,92 +49,125 @@ parts = [f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width
     --text: #1c1b19;
     --muted: #64748b;
     --accent: #1f4e8c;
-    --accent-fill: rgba(31, 78, 140, 0.10);
+    --accent-fill: rgba(31, 78, 140, 0.09);
+    --llc-band: rgba(16, 185, 129, 0.08);
+    --slc-band: rgba(59, 130, 246, 0.06);
     --dram-line: #b45309;
   }}
   .bg {{ fill: var(--bg); }}
   .title {{ font: 600 16px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--text); }}
   .subtitle {{ font: 400 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--muted); }}
-  .axis-lbl {{ font: 500 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--text); text-anchor: middle; }}
-  .tick {{ font: 400 11px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--muted); }}
+  .panel-title {{ font: 600 12.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--text); }}
+  .axis-lbl {{ font: 500 11.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--text); text-anchor: middle; }}
+  .tick {{ font: 400 10.5px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--muted); }}
   .grid {{ stroke: var(--grid); stroke-width: 1; }}
   .axis {{ stroke: var(--axis); stroke-width: 1.2; }}
-  .line {{ fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }}
+  .line {{ fill: none; stroke: var(--accent); stroke-width: 2.3; stroke-linejoin: round; stroke-linecap: round; }}
   .area {{ fill: var(--accent-fill); }}
-  .dot {{ fill: #ffffff; stroke: var(--accent); stroke-width: 2; }}
-  .ref-line {{ stroke: var(--dram-line); stroke-width: 1.2; stroke-dasharray: 5 4; opacity: 0.75; }}
+  .dot {{ fill: #ffffff; stroke: var(--accent); stroke-width: 1.8; }}
+  .ref-line {{ stroke: var(--dram-line); stroke-width: 1.3; stroke-dasharray: 5 4; opacity: 0.85; }}
   .ref-txt {{ font: 500 10.5px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--dram-line); }}
-  .anno {{ font: 600 10.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--accent); text-anchor: middle; }}
-  .anno-val {{ font: 500 10px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--muted); text-anchor: middle; }}
+  .band-lbl {{ font: 600 11px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }}
+  .band-sub {{ font: 500 10px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--muted); }}
 </style>
 <rect x="0" y="0" width="{W}" height="{H}" rx="8" class="bg" />
-<text x="{ML}" y="28" class="title">Apple M2 GPU Read Bandwidth vs. Working-Set Size</text>
-<text x="{ML}" y="45" class="subtitle">10-core M2 GPU · Vectorized float4 streaming reads · Median of 5 runs (GPU hardware timestamps)</text>
+<text x="{ML}" y="28" class="title">Apple M2 GPU Read Bandwidth vs. Working-Set Size (Linear Scale)</text>
+<text x="{ML}" y="46" class="subtitle">10-core Apple M2 · Vectorized float4 streaming reads · Median of 5 runs (hardware GPU timestamps)</text>
 ''']
 
-# Horizontal grid lines & Y ticks
-y_val = 0
-while y_val <= y_max:
-    yy = y_pos(y_val)
+# ==================== PANEL A: 0 - 16 MiB ====================
+parts.append(f'<text x="{ML}" y="{A_TOP - 12}" class="panel-title">A. On-Chip Caches: L1, GPU LLC &amp; System Level Cache (0 – 16 MiB)</text>')
+
+# Shaded bands: GPU LLC (0..1.75 MiB) and SLC (1.75..8 MiB)
+parts.append(f'<rect x="{ax(0):.1f}" y="{A_TOP}" width="{ax(1.75) - ax(0):.1f}" height="{A_H}" fill="var(--llc-band)" />')
+parts.append(f'<rect x="{ax(1.75):.1f}" y="{A_TOP}" width="{ax(8.0) - ax(1.75):.1f}" height="{A_H}" fill="var(--slc-band)" />')
+
+for yv in range(0, int(A_YMAX) + 1, 200):
+    yy = ay(yv)
     parts.append(f'<line x1="{ML}" y1="{yy:.1f}" x2="{ML+PW}" y2="{yy:.1f}" class="grid" />')
-    parts.append(f'<text x="{ML-10}" y="{yy+4:.1f}" class="tick" text-anchor="end">{int(y_val)}</text>')
-    y_val += y_step
+    parts.append(f'<text x="{ML - 9}" y="{yy + 3.5:.1f}" class="tick" text-anchor="end">{yv}</text>')
 
-# Vertical grid lines & X ticks
-for kib, lbl in x_ticks:
-    xx = x_pos(kib)
-    parts.append(f'<line x1="{xx:.1f}" y1="{MT}" x2="{xx:.1f}" y2="{MT+PH}" class="grid" />')
-    parts.append(f'<text x="{xx:.1f}" y="{MT+PH+20}" class="tick" text-anchor="middle">{lbl}</text>')
+for xv in range(0, 17, 2):
+    xx = ax(xv)
+    parts.append(f'<line x1="{xx:.1f}" y1="{A_TOP}" x2="{xx:.1f}" y2="{A_TOP+A_H}" class="grid" />')
+    parts.append(f'<text x="{xx:.1f}" y="{A_TOP+A_H+17}" class="tick" text-anchor="middle">{xv} MiB</text>')
 
-# Theoretical 100 GB/s DRAM reference line
-y_100 = y_pos(100.0)
-parts.append(f'<line x1="{ML}" y1="{y_100:.1f}" x2="{ML+PW}" y2="{y_100:.1f}" class="ref-line" />')
-parts.append(f'<text x="{ML + 8}" y="{y_100 - 6:.1f}" class="ref-txt" text-anchor="start">100 GB/s theoretical DRAM peak</text>')
+# Boundary guides at 1.75 MiB (LLC -> SLC) and 8 MiB (SLC -> DRAM)
+parts.append(f'<line x1="{ax(1.75):.1f}" y1="{A_TOP}" x2="{ax(1.75):.1f}" y2="{A_TOP+A_H}" stroke="#059669" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.7" />')
+parts.append(f'<line x1="{ax(8.0):.1f}" y1="{A_TOP}" x2="{ax(8.0):.1f}" y2="{A_TOP+A_H}" stroke="#1f4e8c" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.6" />')
 
 # Axes
-parts.append(f'<line x1="{ML}" y1="{MT}" x2="{ML}" y2="{MT+PH}" class="axis" />')
-parts.append(f'<line x1="{ML}" y1="{MT+PH}" x2="{ML+PW}" y2="{MT+PH}" class="axis" />')
+parts.append(f'<line x1="{ML}" y1="{A_TOP}" x2="{ML}" y2="{A_TOP+A_H}" class="axis" />')
+parts.append(f'<line x1="{ML}" y1="{A_TOP+A_H}" x2="{ML+PW}" y2="{A_TOP+A_H}" class="axis" />')
+parts.append(f'<text x="20" y="{A_TOP + A_H/2:.1f}" class="axis-lbl" transform="rotate(-90 20 {A_TOP + A_H/2:.1f})">Bandwidth (GB/s)</text>')
 
-# Axis labels
-parts.append(f'<text x="{ML + PW/2:.1f}" y="{H - 16}" class="axis-lbl">Working-Set Size (log₂ scale)</text>')
-parts.append(f'<text x="22" y="{MT + PH/2:.1f}" class="axis-lbl" transform="rotate(-90 22 {MT + PH/2:.1f})">Read Bandwidth (GB/s)</text>')
+# Data curve
+a_pts = [(ax(m), ay(bw)) for m, bw in left_rows]
+a_d = "M " + " L ".join(f"{x:.1f} {y:.1f}" for x, y in a_pts)
+a_area = a_d + f" L {a_pts[-1][0]:.1f} {A_TOP+A_H:.1f} L {a_pts[0][0]:.1f} {A_TOP+A_H:.1f} Z"
+parts.append(f'<path d="{a_area}" class="area" />')
+parts.append(f'<path d="{a_d}" class="line" />')
+for (m, bw), (x, y) in zip(left_rows, a_pts):
+    parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.1" class="dot"><title>{m:g} MiB: {bw:.1f} GB/s</title></circle>')
 
-# Area & Line path
-pts = [(x_pos(k), y_pos(bw)) for k, bw in rows]
-line_d = "M " + " L ".join(f"{x:.1f} {y:.1f}" for x, y in pts)
-area_d = line_d + f" L {pts[-1][0]:.1f} {MT+PH:.1f} L {pts[0][0]:.1f} {MT+PH:.1f} Z"
-parts.append(f'<path d="{area_d}" class="area" />')
-parts.append(f'<path d="{line_d}" class="line" />')
+# Clean non-overlapping annotations in Panel A
+bw_lookup = {round(m, 4): bw for m, bw in rows}
+l1_peak = max(bw for m, bw in left_rows if m <= 0.032)
+llc_mid = bw_lookup.get(1.0, 660.0)
+slc_mid = bw_lookup.get(4.0, 610.0)
 
-# Data points
-for (k, bw), (x, y) in zip(rows, pts):
-    parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" class="dot"><title>{k} KiB: {bw:.1f} GB/s</title></circle>')
+# L1 callout (top-left, right of the 16 KiB peak dot)
+parts.append(f'<text x="{ax(0.28):.1f}" y="{ay(l1_peak) + 4:.1f}" class="band-lbl" style="fill: #047857;">L1 (~16 KiB): {l1_peak:.0f} GB/s</text>')
 
-# Region annotations based on measured values
-bw_map = dict(rows)
-l1_bw = bw_map.get(8, max_bw)
-llc_bw = bw_map.get(512, 655.0)
-slc_bw = bw_map.get(4096, 605.0)
-dram_bw = bw_map.get(262144, rows[-1][1])
+# GPU LLC callout (just right of the 1.75 MiB line, near top)
+parts.append(f'<text x="{ax(1.75) + 8:.1f}" y="{A_TOP + 22}" class="band-lbl" style="fill: #047857;">← GPU LLC (~1.75 MiB): ~{llc_mid:.0f} GB/s</text>')
 
-# Vertical dashed guide at 8 MiB SLC cliff
-x_8m = x_pos(8192)
-parts.append(f'<line x1="{x_8m:.1f}" y1="{MT}" x2="{x_8m:.1f}" y2="{MT+PH}" stroke="#1f4e8c" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.5" />')
-parts.append(f'<text x="{x_8m + 8:.1f}" y="{MT + 18}" class="anno" style="text-anchor: start;">8 MiB SLC cliff</text>')
+# SLC callout (centered cleanly above the 2-6 MiB plateau)
+parts.append(f'<text x="{ax(4.8):.1f}" y="{ay(slc_mid) - 34:.1f}" class="band-lbl" style="fill: var(--accent); text-anchor: middle;">SLC (~8 MiB)</text>')
+parts.append(f'<text x="{ax(4.8):.1f}" y="{ay(slc_mid) - 19:.1f}" class="band-sub" style="text-anchor: middle;">~{slc_mid:.0f} GB/s</text>')
 
-parts.append(f'<text x="{x_pos(16):.1f}" y="{y_pos(l1_bw) - 24:.1f}" class="anno">L1 (~16 KiB)</text>')
-parts.append(f'<text x="{x_pos(16):.1f}" y="{y_pos(l1_bw) - 10:.1f}" class="anno-val">~{l1_bw:.0f} GB/s</text>')
+# 8 MiB SLC cliff callout
+parts.append(f'<text x="{ax(8.0) + 10:.1f}" y="{A_TOP + 22}" class="band-lbl" style="fill: var(--accent);">8 MiB SLC cliff</text>')
+parts.append(f'<text x="{ax(8.0) + 10:.1f}" y="{A_TOP + 37}" class="band-sub">exceeds SLC → spills to DRAM</text>')
 
-parts.append(f'<text x="{x_pos(512):.1f}" y="{y_pos(llc_bw) - 34:.1f}" class="anno">GPU LLC (~1.5 MiB)</text>')
-parts.append(f'<text x="{x_pos(512):.1f}" y="{y_pos(llc_bw) - 20:.1f}" class="anno-val">~{llc_bw:.0f} GB/s</text>')
+# ==================== PANEL B: 16 - 256 MiB (Zoomed Y: 0-180 GB/s) ====================
+parts.append(f'<text x="{ML}" y="{B_TOP - 12}" class="panel-title">B. Unified Memory DRAM Regime (16 – 256 MiB, zoomed Y-axis)</text>')
 
-parts.append(f'<text x="{x_pos(4096):.1f}" y="{y_pos(slc_bw) - 34:.1f}" class="anno">SLC (8 MiB)</text>')
-parts.append(f'<text x="{x_pos(4096):.1f}" y="{y_pos(slc_bw) - 20:.1f}" class="anno-val">~{slc_bw:.0f} GB/s</text>')
+for yv in range(0, 181, 30):
+    yy = by(yv)
+    parts.append(f'<line x1="{ML}" y1="{yy:.1f}" x2="{ML+PW}" y2="{yy:.1f}" class="grid" />')
+    parts.append(f'<text x="{ML - 9}" y="{yy + 3.5:.1f}" class="tick" text-anchor="end">{yv}</text>')
 
-parts.append(f'<text x="{x_pos(131072):.1f}" y="{y_pos(dram_bw) - 42:.1f}" class="anno">Unified DRAM</text>')
-parts.append(f'<text x="{x_pos(131072):.1f}" y="{y_pos(dram_bw) - 28:.1f}" class="anno-val">~{dram_bw:.0f} GB/s</text>')
+for xv in [16, 48, 80, 112, 144, 176, 208, 240, 256]:
+    xx = bx(xv)
+    parts.append(f'<line x1="{xx:.1f}" y1="{B_TOP}" x2="{xx:.1f}" y2="{B_TOP+B_H}" class="grid" />')
+    parts.append(f'<text x="{xx:.1f}" y="{B_TOP+B_H+17}" class="tick" text-anchor="middle">{xv} MiB</text>')
+
+# 100 GB/s Apple spec line
+y_100 = by(100.0)
+parts.append(f'<line x1="{ML}" y1="{y_100:.1f}" x2="{ML+PW}" y2="{y_100:.1f}" class="ref-line" />')
+parts.append(f'<text x="{ML + PW - 6}" y="{y_100 - 7:.1f}" class="ref-txt" text-anchor="end">100 GB/s Apple M2 spec peak</text>')
+
+# Axes
+parts.append(f'<line x1="{ML}" y1="{B_TOP}" x2="{ML}" y2="{B_TOP+B_H}" class="axis" />')
+parts.append(f'<line x1="{ML}" y1="{B_TOP+B_H}" x2="{ML+PW}" y2="{B_TOP+B_H}" class="axis" />')
+parts.append(f'<text x="{ML + PW/2:.1f}" y="{H - 16}" class="axis-lbl">Working-Set Size (MiB, linear)</text>')
+parts.append(f'<text x="20" y="{B_TOP + B_H/2:.1f}" class="axis-lbl" transform="rotate(-90 20 {B_TOP + B_H/2:.1f})">Bandwidth (GB/s)</text>')
+
+# Data curve
+b_pts = [(bx(m), by(bw)) for m, bw in right_rows]
+b_d = "M " + " L ".join(f"{x:.1f} {y:.1f}" for x, y in b_pts)
+b_area = b_d + f" L {b_pts[-1][0]:.1f} {B_TOP+B_H:.1f} L {b_pts[0][0]:.1f} {B_TOP+B_H:.1f} Z"
+parts.append(f'<path d="{b_area}" class="area" />')
+parts.append(f'<path d="{b_d}" class="line" />')
+for (m, bw), (x, y) in zip(right_rows, b_pts):
+    parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.3" class="dot"><title>{m:g} MiB: {bw:.1f} GB/s</title></circle>')
+
+dram_64 = bw_lookup.get(64.0, 87.0)
+dram_256 = right_rows[-1][1]
+parts.append(f'<text x="{bx(175):.1f}" y="{by(dram_256) + 28:.1f}" class="band-lbl" style="fill: var(--accent); text-anchor: middle;">Sustained Unified DRAM</text>')
+parts.append(f'<text x="{bx(175):.1f}" y="{by(dram_256) + 43:.1f}" class="band-sub" style="text-anchor: middle;">{dram_256:.1f} – {dram_64:.1f} GB/s (64 – 256 MiB)</text>')
 
 parts.append('</svg>')
-
 OUT_SVG.write_text("\n".join(parts), encoding="utf-8")
-print(f"Saved chart to {OUT_SVG}")
+print(f"Saved stacked 2-panel linear chart to {OUT_SVG}")
