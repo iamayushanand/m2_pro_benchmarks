@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 490" width="900" height="490" role="img" aria-label="Apple M2 GPU Memory Latency vs Working-Set Size (Pointer Chasing)">
+<style>
+  :root {
+    --bg: #ffffff;
+    --grid: #e5e7eb;
+    --axis: #94a3b8;
+    --text: #1c1b19;
+    --muted: #64748b;
+    --accent: #1f4e8c;
+    --accent-fill: rgba(31, 78, 140, 0.09);
+  }
+  .bg { fill: var(--bg); }
+  .title { font: 600 16px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--text); }
+  .subtitle { font: 400 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--muted); }
+  .axis-lbl { font: 500 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--text); text-anchor: middle; }
+  .tick { font: 400 11px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--muted); }
+  .grid { stroke: var(--grid); stroke-width: 1; }
+  .axis { stroke: var(--axis); stroke-width: 1.2; }
+  .line { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+  .area { fill: var(--accent-fill); }
+  .dot { fill: #ffffff; stroke: var(--accent); stroke-width: 1.9; }
+  .zone-title { font: 600 11.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-anchor: middle; }
+  .zone-sub { font: 500 10px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--muted); text-anchor: middle; }
+</style>
+<rect x="0" y="0" width="900" height="490" rx="8" class="bg" />
+<text x="76" y="28" class="title">Apple M2 GPU Memory Hierarchy: Load Latency vs. Working-Set Size</text>
+<text x="76" y="46" class="subtitle">1-thread random pointer chasing (128 B cache-line stride) · Median of 5 runs (GPU hardware timestamps)</text>
+
+<rect x="76.0" y="66" width="148.5" height="358" fill="rgba(245, 158, 11, 0.08)" />
+<text x="150.2" y="86" class="zone-title" style="fill: #b45309;">L1 Cache</text>
+<text x="150.2" y="101" class="zone-sub">≤ 16 KiB</text>
+<rect x="224.5" y="66" width="337.0" height="358" fill="rgba(16, 185, 129, 0.07)" />
+<text x="393.0" y="86" class="zone-title" style="fill: #047857;">GPU LLC (L2)</text>
+<text x="393.0" y="101" class="zone-sub">~1.75 MiB</text>
+<rect x="561.5" y="66" width="108.5" height="358" fill="rgba(59, 130, 246, 0.07)" />
+<text x="615.7" y="86" class="zone-title" style="fill: #1f4e8c;">SLC</text>
+<text x="615.7" y="101" class="zone-sub">8 MiB</text>
+<rect x="670.0" y="66" width="198.0" height="358" fill="rgba(100, 116, 139, 0.05)" />
+<text x="769.0" y="86" class="zone-title" style="fill: #475569;">Unified DRAM</text>
+<text x="769.0" y="101" class="zone-sub">> 8 MiB</text>
+<line x1="224.5" y1="66" x2="224.5" y2="424" stroke="#b45309" stroke-width="1.15" stroke-dasharray="4 3" opacity="0.55" />
+<line x1="561.5" y1="66" x2="561.5" y2="424" stroke="#059669" stroke-width="1.15" stroke-dasharray="4 3" opacity="0.55" />
+<line x1="670.0" y1="66" x2="670.0" y2="424" stroke="#1f4e8c" stroke-width="1.15" stroke-dasharray="4 3" opacity="0.55" />
+<line x1="76" y1="424.0" x2="868" y2="424.0" class="grid" />
+<text x="66" y="428.0" class="tick" text-anchor="end">0 ns</text>
+<line x1="76" y1="364.3" x2="868" y2="364.3" class="grid" />
+<text x="66" y="368.3" class="tick" text-anchor="end">50 ns</text>
+<line x1="76" y1="304.7" x2="868" y2="304.7" class="grid" />
+<text x="66" y="308.7" class="tick" text-anchor="end">100 ns</text>
+<line x1="76" y1="245.0" x2="868" y2="245.0" class="grid" />
+<text x="66" y="249.0" class="tick" text-anchor="end">150 ns</text>
+<line x1="76" y1="185.3" x2="868" y2="185.3" class="grid" />
+<text x="66" y="189.3" class="tick" text-anchor="end">200 ns</text>
+<line x1="76" y1="125.7" x2="868" y2="125.7" class="grid" />
+<text x="66" y="129.7" class="tick" text-anchor="end">250 ns</text>
+<line x1="76" y1="66.0" x2="868" y2="66.0" class="grid" />
+<text x="66" y="70.0" class="tick" text-anchor="end">300 ns</text>
+<line x1="76.0" y1="66" x2="76.0" y2="424" class="grid" opacity="0.6" />
+<text x="76.0" y="444" class="tick" text-anchor="middle">2K</text>
+<line x1="175.0" y1="66" x2="175.0" y2="424" class="grid" opacity="0.6" />
+<text x="175.0" y="444" class="tick" text-anchor="middle">8K</text>
+<line x1="224.5" y1="66" x2="224.5" y2="424" class="grid" opacity="0.6" />
+<text x="224.5" y="444" class="tick" text-anchor="middle">16K</text>
+<line x1="323.5" y1="66" x2="323.5" y2="424" class="grid" opacity="0.6" />
+<text x="323.5" y="444" class="tick" text-anchor="middle">64K</text>
+<line x1="422.5" y1="66" x2="422.5" y2="424" class="grid" opacity="0.6" />
+<text x="422.5" y="444" class="tick" text-anchor="middle">256K</text>
+<line x1="521.5" y1="66" x2="521.5" y2="424" class="grid" opacity="0.6" />
+<text x="521.5" y="444" class="tick" text-anchor="middle">1M</text>
+<line x1="571.0" y1="66" x2="571.0" y2="424" class="grid" opacity="0.6" />
+<text x="571.0" y="444" class="tick" text-anchor="middle">2M</text>
+<line x1="670.0" y1="66" x2="670.0" y2="424" class="grid" opacity="0.6" />
+<text x="670.0" y="444" class="tick" text-anchor="middle">8M</text>
+<line x1="769.0" y1="66" x2="769.0" y2="424" class="grid" opacity="0.6" />
+<text x="769.0" y="444" class="tick" text-anchor="middle">32M</text>
+<line x1="868.0" y1="66" x2="868.0" y2="424" class="grid" opacity="0.6" />
+<text x="868.0" y="444" class="tick" text-anchor="middle">128M</text>
+<line x1="76" y1="66" x2="76" y2="424" class="axis" />
+<line x1="76" y1="424" x2="868" y2="424" class="axis" />
+<text x="472.0" y="474" class="axis-lbl">Working-Set Size (log₂ scale)</text>
+<text x="18" y="245.0" class="axis-lbl" transform="rotate(-90 18 245.0)">Load Latency (ns)</text>
+<path d="M 76.0 374.9 L 125.5 383.3 L 175.0 379.9 L 204.0 383.3 L 224.5 383.2 L 253.5 337.4 L 274.0 339.7 L 303.0 334.2 L 323.5 332.9 L 352.5 339.0 L 373.0 332.5 L 422.5 337.5 L 472.0 330.9 L 501.0 324.4 L 521.5 329.4 L 537.4 328.1 L 550.5 319.3 L 561.5 323.5 L 571.0 318.6 L 600.0 278.6 L 620.5 260.3 L 649.5 181.8 L 670.0 184.8 L 685.9 184.6 L 699.0 190.1 L 719.5 184.2 L 748.5 180.1 L 769.0 184.5 L 818.5 148.0 L 868.0 139.7 L 868.0 424.0 L 76.0 424.0 Z" class="area" />
+<path d="M 76.0 374.9 L 125.5 383.3 L 175.0 379.9 L 204.0 383.3 L 224.5 383.2 L 253.5 337.4 L 274.0 339.7 L 303.0 334.2 L 323.5 332.9 L 352.5 339.0 L 373.0 332.5 L 422.5 337.5 L 472.0 330.9 L 501.0 324.4 L 521.5 329.4 L 537.4 328.1 L 550.5 319.3 L 561.5 323.5 L 571.0 318.6 L 600.0 278.6 L 620.5 260.3 L 649.5 181.8 L 670.0 184.8 L 685.9 184.6 L 699.0 190.1 L 719.5 184.2 L 748.5 180.1 L 769.0 184.5 L 818.5 148.0 L 868.0 139.7" class="line" />
+<circle cx="76.0" cy="374.9" r="3.3" class="dot"><title>2 KiB: 41.1 ns</title></circle>
+<circle cx="125.5" cy="383.3" r="3.3" class="dot"><title>4 KiB: 34.1 ns</title></circle>
+<circle cx="175.0" cy="379.9" r="3.3" class="dot"><title>8 KiB: 37.0 ns</title></circle>
+<circle cx="204.0" cy="383.3" r="3.3" class="dot"><title>12 KiB: 34.1 ns</title></circle>
+<circle cx="224.5" cy="383.2" r="3.3" class="dot"><title>16 KiB: 34.2 ns</title></circle>
+<circle cx="253.5" cy="337.4" r="3.3" class="dot"><title>24 KiB: 72.6 ns</title></circle>
+<circle cx="274.0" cy="339.7" r="3.3" class="dot"><title>32 KiB: 70.7 ns</title></circle>
+<circle cx="303.0" cy="334.2" r="3.3" class="dot"><title>48 KiB: 75.3 ns</title></circle>
+<circle cx="323.5" cy="332.9" r="3.3" class="dot"><title>64 KiB: 76.3 ns</title></circle>
+<circle cx="352.5" cy="339.0" r="3.3" class="dot"><title>96 KiB: 71.3 ns</title></circle>
+<circle cx="373.0" cy="332.5" r="3.3" class="dot"><title>128 KiB: 76.7 ns</title></circle>
+<circle cx="422.5" cy="337.5" r="3.3" class="dot"><title>256 KiB: 72.5 ns</title></circle>
+<circle cx="472.0" cy="330.9" r="3.3" class="dot"><title>512 KiB: 78.0 ns</title></circle>
+<circle cx="501.0" cy="324.4" r="3.3" class="dot"><title>768 KiB: 83.5 ns</title></circle>
+<circle cx="521.5" cy="329.4" r="3.3" class="dot"><title>1 MiB: 79.3 ns</title></circle>
+<circle cx="537.4" cy="328.1" r="3.3" class="dot"><title>1.25 MiB: 80.3 ns</title></circle>
+<circle cx="550.5" cy="319.3" r="3.3" class="dot"><title>1.5 MiB: 87.7 ns</title></circle>
+<circle cx="561.5" cy="323.5" r="3.3" class="dot"><title>1.75 MiB: 84.2 ns</title></circle>
+<circle cx="571.0" cy="318.6" r="3.3" class="dot"><title>2 MiB: 88.3 ns</title></circle>
+<circle cx="600.0" cy="278.6" r="3.3" class="dot"><title>3 MiB: 121.9 ns</title></circle>
+<circle cx="620.5" cy="260.3" r="3.3" class="dot"><title>4 MiB: 137.2 ns</title></circle>
+<circle cx="649.5" cy="181.8" r="3.3" class="dot"><title>6 MiB: 202.9 ns</title></circle>
+<circle cx="670.0" cy="184.8" r="3.3" class="dot"><title>8 MiB: 200.4 ns</title></circle>
+<circle cx="685.9" cy="184.6" r="3.3" class="dot"><title>10 MiB: 200.6 ns</title></circle>
+<circle cx="699.0" cy="190.1" r="3.3" class="dot"><title>12 MiB: 196.0 ns</title></circle>
+<circle cx="719.5" cy="184.2" r="3.3" class="dot"><title>16 MiB: 200.9 ns</title></circle>
+<circle cx="748.5" cy="180.1" r="3.3" class="dot"><title>24 MiB: 204.4 ns</title></circle>
+<circle cx="769.0" cy="184.5" r="3.3" class="dot"><title>32 MiB: 200.7 ns</title></circle>
+<circle cx="818.5" cy="148.0" r="3.3" class="dot"><title>64 MiB: 231.2 ns</title></circle>
+<circle cx="868.0" cy="139.7" r="3.3" class="dot"><title>128 MiB: 238.2 ns</title></circle>
+<text x="154.5" y="369.3" class="zone-sub" style="fill: #b45309; font-weight: 600;">34 ns</text>
+<text x="451.5" y="314.9" class="zone-sub" style="fill: #047857; font-weight: 600;">~78 ns</text>
+<text x="594.0" y="238.3" class="zone-sub" style="fill: #1f4e8c; font-weight: 600;">~137 ns</text>
+<text x="796.3" y="123.7" class="zone-sub" style="fill: #475569; font-weight: 600;">~200–238 ns</text>
+</svg>

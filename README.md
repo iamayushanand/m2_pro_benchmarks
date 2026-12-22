@@ -4,20 +4,22 @@ Microbenchmarks for measuring **Apple M2 GPU memory hierarchy** (L1, GPU LLC/L2,
 
 ## What's included
 
-- **`cache_bandwidth.swift`** — A self-contained Swift + Metal compute benchmark that sweeps working-set buffer sizes from **8 KiB to 256 MiB** using vectorized `float4` streaming reads. Each run loops inside the GPU kernel over the same working set so the buffer stays hot in whichever cache tier it fits, timed with hardware `MTLCommandBuffer.gpuStartTime` / `gpuEndTime` timestamps. Bandwidth cliffs reveal the effective **L1**, **GPU LLC**, **SLC**, and **DRAM** capacities and throughputs.
-- **`plot.py`** — Zero-dependency Python script that turns `results/cache_bandwidth.csv` into a clean SVG chart (`results/cache_bandwidth.svg`).
+- **`cache_bandwidth.swift`** — Sweeps working-set sizes from **4 KiB to 256 MiB** using vectorized `float4` streaming reads across all 10 GPU cores to measure **read bandwidth (GB/s)** across L1, GPU LLC, SLC, and Unified DRAM.
+- **`cache_latency.swift`** — Single-thread random **pointer-chasing** benchmark (128-byte cache-line stride, Sattolo random cycle, 8× unrolled dependent loads) sweeping **2 KiB to 128 MiB** to measure raw **load latency (ns)** across every cache tier.
+- **`plot.py` / `plot_latency.py`** — Zero-dependency Python scripts that render `results/cache_bandwidth.svg` and `results/cache_latency.svg`.
 
 ## How to run
 
 ```bash
-# 1. Compile the Metal benchmark (CoreGraphics is required for Metal CLI device discovery on macOS)
+# 1. Cache & DRAM Bandwidth Sweep
 swiftc -O -framework CoreGraphics cache_bandwidth.swift -o cache_bandwidth
-
-# 2. Run the cache/bandwidth sweep (writes results/cache_bandwidth.csv)
 ./cache_bandwidth
-
-# 3. Generate the bandwidth vs. working-set graph (writes results/cache_bandwidth.svg)
 python3 plot.py
+
+# 2. Cache & DRAM Pointer-Chasing Latency Sweep
+swiftc -O -framework CoreGraphics cache_latency.swift -o cache_latency
+./cache_latency
+python3 plot_latency.py
 ```
 
 ### Notes
