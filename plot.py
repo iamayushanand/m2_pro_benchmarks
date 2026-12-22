@@ -19,7 +19,7 @@ min_log = math.log2(rows[0][0])
 max_log = math.log2(rows[-1][0])
 max_bw = max(bw for _, bw in rows)
 # Round y-axis ceiling nicely
-y_step = 100 if max_bw > 400 else 50
+y_step = 200 if max_bw > 800 else (100 if max_bw > 400 else 50)
 y_max = math.ceil((max_bw * 1.12) / y_step) * y_step
 
 def x_pos(kib: float) -> float:
@@ -84,7 +84,7 @@ for kib, lbl in x_ticks:
 # Theoretical 100 GB/s DRAM reference line
 y_100 = y_pos(100.0)
 parts.append(f'<line x1="{ML}" y1="{y_100:.1f}" x2="{ML+PW}" y2="{y_100:.1f}" class="ref-line" />')
-parts.append(f'<text x="{ML+PW-4}" y="{y_100-6:.1f}" class="ref-txt" text-anchor="end">100 GB/s theoretical DRAM peak</text>')
+parts.append(f'<text x="{ML + 8}" y="{y_100 - 6:.1f}" class="ref-txt" text-anchor="start">100 GB/s theoretical DRAM peak</text>')
 
 # Axes
 parts.append(f'<line x1="{ML}" y1="{MT}" x2="{ML}" y2="{MT+PH}" class="axis" />')
@@ -107,9 +107,27 @@ for (k, bw), (x, y) in zip(rows, pts):
 
 # Region annotations based on measured values
 bw_map = dict(rows)
+l1_bw = bw_map.get(8, max_bw)
+llc_bw = bw_map.get(512, 655.0)
+slc_bw = bw_map.get(4096, 605.0)
 dram_bw = bw_map.get(262144, rows[-1][1])
-parts.append(f'<text x="{x_pos(131072):.1f}" y="{y_pos(dram_bw) - 18:.1f}" class="anno">DRAM</text>')
-parts.append(f'<text x="{x_pos(131072):.1f}" y="{y_pos(dram_bw) - 5:.1f}" class="anno-val">~{dram_bw:.0f} GB/s</text>')
+
+# Vertical dashed guide at 8 MiB SLC cliff
+x_8m = x_pos(8192)
+parts.append(f'<line x1="{x_8m:.1f}" y1="{MT}" x2="{x_8m:.1f}" y2="{MT+PH}" stroke="#1f4e8c" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.5" />')
+parts.append(f'<text x="{x_8m + 8:.1f}" y="{MT + 18}" class="anno" style="text-anchor: start;">8 MiB SLC cliff</text>')
+
+parts.append(f'<text x="{x_pos(16):.1f}" y="{y_pos(l1_bw) - 24:.1f}" class="anno">L1 (~16 KiB)</text>')
+parts.append(f'<text x="{x_pos(16):.1f}" y="{y_pos(l1_bw) - 10:.1f}" class="anno-val">~{l1_bw:.0f} GB/s</text>')
+
+parts.append(f'<text x="{x_pos(512):.1f}" y="{y_pos(llc_bw) - 34:.1f}" class="anno">GPU LLC (~1.5 MiB)</text>')
+parts.append(f'<text x="{x_pos(512):.1f}" y="{y_pos(llc_bw) - 20:.1f}" class="anno-val">~{llc_bw:.0f} GB/s</text>')
+
+parts.append(f'<text x="{x_pos(4096):.1f}" y="{y_pos(slc_bw) - 34:.1f}" class="anno">SLC (8 MiB)</text>')
+parts.append(f'<text x="{x_pos(4096):.1f}" y="{y_pos(slc_bw) - 20:.1f}" class="anno-val">~{slc_bw:.0f} GB/s</text>')
+
+parts.append(f'<text x="{x_pos(131072):.1f}" y="{y_pos(dram_bw) - 42:.1f}" class="anno">Unified DRAM</text>')
+parts.append(f'<text x="{x_pos(131072):.1f}" y="{y_pos(dram_bw) - 28:.1f}" class="anno-val">~{dram_bw:.0f} GB/s</text>')
 
 parts.append('</svg>')
 

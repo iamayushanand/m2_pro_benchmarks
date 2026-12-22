@@ -10,8 +10,8 @@ Microbenchmarks for measuring **Apple M2 GPU memory hierarchy** (L1, GPU LLC/L2,
 ## How to run
 
 ```bash
-# 1. Compile the Metal benchmark
-swiftc -O cache_bandwidth.swift -o cache_bandwidth
+# 1. Compile the Metal benchmark (CoreGraphics is required for Metal CLI device discovery on macOS)
+swiftc -O -framework CoreGraphics cache_bandwidth.swift -o cache_bandwidth
 
 # 2. Run the cache/bandwidth sweep (writes results/cache_bandwidth.csv)
 ./cache_bandwidth

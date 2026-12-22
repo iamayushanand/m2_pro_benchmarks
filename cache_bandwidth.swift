@@ -6,9 +6,10 @@ let metalSource = """
 using namespace metal;
 
 struct Params {
-    uint num_vec4;     // number of float4 elements in the working set (power of 2 or arbitrary)
-    uint iters;        // number of passes over the working set per launch
+    uint num_vec4;       // number of float4 elements in the working set
+    uint iters;          // number of passes per thread over its assigned chunk
     uint stride_threads; // total threads in the grid
+    uint mask;           // non-zero if num_vec4 is a power of 2 (for fast wrap on small buffers)
 };
 
 kernel void read_bandwidth(
@@ -25,17 +26,43 @@ kernel void read_bandwidth(
     float4 acc2 = float4(0.0f);
     float4 acc3 = float4(0.0f);
 
-    for (uint it = 0; it < p.iters; ++it) {
-        uint i = gid;
-        // 4x unrolled grid-stride streaming reads
-        for (; i + 3 * stride < n; i += 4 * stride) {
-            acc0 += data[i];
-            acc1 += data[i + stride];
-            acc2 += data[i + 2 * stride];
-            acc3 += data[i + 3 * stride];
+    if (n >= 4 * stride) {
+        // Large working set: each thread streams across the buffer with grid-stride
+        for (uint it = 0; it < p.iters; ++it) {
+            uint i = gid;
+            for (; i + 3 * stride < n; i += 4 * stride) {
+                acc0 += data[i];
+                acc1 += data[i + stride];
+                acc2 += data[i + 2 * stride];
+                acc3 += data[i + 3 * stride];
+            }
+            for (; i < n; i += stride) {
+                acc0 += data[i];
+            }
         }
-        for (; i < n; i += stride) {
-            acc0 += data[i];
+    } else if (p.mask != 0) {
+        // Small power-of-2 working set: fast bitmask wrap, zero branches in hot loop
+        uint m = p.mask;
+        uint idx = gid & m;
+        for (uint it = 0; it < p.iters; ++it) {
+            acc0 += data[idx];
+            acc1 += data[(idx + 32) & m];
+            acc2 += data[(idx + 64) & m];
+            acc3 += data[(idx + 96) & m];
+            idx = (idx + 128) & m;
+        }
+    } else {
+        // Small non-power-of-2 working set
+        uint idx = gid % n;
+        for (uint it = 0; it < p.iters; ++it) {
+            acc0 += data[idx];
+            idx += 32; if (idx >= n) idx -= n;
+            acc1 += data[idx];
+            idx += 32; if (idx >= n) idx -= n;
+            acc2 += data[idx];
+            idx += 32; if (idx >= n) idx -= n;
+            acc3 += data[idx];
+            idx += 32; if (idx >= n) idx -= n;
         }
     }
 
@@ -48,10 +75,11 @@ struct Params {
     var num_vec4: UInt32
     var iters: UInt32
     var stride_threads: UInt32
+    var mask: UInt32
 }
 
 guard let device = MTLCreateSystemDefaultDevice() else {
-    fputs("Error: No Metal device found.\n", stderr)
+    fputs("Error: No Metal device found. Make sure you compiled with -framework CoreGraphics.\n", stderr)
     exit(1)
 }
 
@@ -60,31 +88,16 @@ guard let queue = device.makeCommandQueue() else {
     exit(1)
 }
 
-let library: MTLLibrary
-do {
-    library = try device.makeLibrary(source: metalSource, options: nil)
-} catch {
-    fputs("Error compiling Metal shader: \(error)\n", stderr)
-    exit(1)
-}
-
+let library = try device.makeLibrary(source: metalSource, options: nil)
 guard let fn = library.makeFunction(name: "read_bandwidth") else {
     fputs("Error: Kernel function not found.\n", stderr)
     exit(1)
 }
-
-let pso: MTLComputePipelineState
-do {
-    pso = try device.makeComputePipelineState(function: fn)
-} catch {
-    fputs("Error creating pipeline state: \(error)\n", stderr)
-    exit(1)
-}
+let pso = try device.makeComputePipelineState(function: fn)
 
 print("Device: \(device.name)")
 print("threadExecutionWidth: \(pso.threadExecutionWidth), maxTotalThreadsPerThreadgroup: \(pso.maxTotalThreadsPerThreadgroup)")
 
-// Sweep sizes from 8 KiB to 256 MiB with extra resolution around LLC (~1-2 MiB) and SLC (~8 MiB)
 let sizesKiB: [Int] = [
     8, 16, 32, 64, 128, 192, 256, 384, 512, 768,
     1024, 1280, 1536, 2048, 3072, 4096, 6144,
@@ -92,42 +105,53 @@ let sizesKiB: [Int] = [
     65536, 131072, 262144
 ]
 
-let maxBytes = (sizesKiB.last! * 1024)
+let maxBytes = sizesKiB.last! * 1024
 guard let dataBuf = device.makeBuffer(length: maxBytes, options: .storageModeShared) else {
     fputs("Error: Failed to allocate \(maxBytes) bytes.\n", stderr)
     exit(1)
 }
 
-// Fill with non-zero values so macOS faults real physical memory pages
-let ptr = dataBuf.contents().bindMemory(to: Float.self, capacity: maxBytes / 4)
-let countFloats = maxBytes / 4
-for i in stride(from: 0, to: countFloats, by: 1024) {
-    ptr[i] = Float((i % 97) + 1) * 0.001
-}
-// Also populate first 4 MiB densely so small-buffer reads have varied data
-for i in 0..<min(countFloats, 1_048_576) {
-    ptr[i] = Float((i % 251) + 1) * 0.001
+// Fill entire buffer with incompressible pseudo-random bits (xorshift32)
+// so Apple Silicon hardware lossless cache/DRAM compression cannot skew results
+let u32Ptr = dataBuf.contents().bindMemory(to: UInt32.self, capacity: maxBytes / 4)
+var rng: UInt32 = 0x12345678
+for i in 0..<(maxBytes / 4) {
+    rng ^= rng << 13
+    rng ^= rng >> 17
+    rng ^= rng << 5
+    // Keep exponent in a safe normal float range [0.5, 1.0) so sums never overflow/NaN
+    u32Ptr[i] = (rng & 0x007FFFFF) | 0x3F000000
 }
 
 let tgSize = 256
-// Keep enough threads active to saturate all 10 M2 GPU cores
-let maxThreads = 65536
-guard let sinkBuf = device.makeBuffer(length: maxThreads * MemoryLayout<Float>.stride, options: .storageModeShared) else {
+let gridThreads = 32768 // 128 threadgroups -> saturates all 10 M2 GPU cores at every buffer size
+guard let sinkBuf = device.makeBuffer(length: gridThreads * MemoryLayout<Float>.stride, options: .storageModeShared) else {
     fputs("Error: Failed to allocate sink buffer.\n", stderr)
     exit(1)
 }
 
 func runOnce(bufBytes: Int, targetBytes: Int) -> (gbps: Double, ms: Double) {
     let numVec4 = bufBytes / 16
-    // Choose thread count <= numVec4 (rounded down to multiple of tgSize, min tgSize)
-    let rawThreads = min(maxThreads, max(tgSize, (numVec4 / tgSize) * tgSize))
-    let gridThreads = max(tgSize, (rawThreads / tgSize) * tgSize)
-    let iters = max(1, targetBytes / bufBytes)
+    let isPow2 = (numVec4 & (numVec4 - 1)) == 0
+    let mask: UInt32 = isPow2 ? UInt32(numVec4 - 1) : 0
+
+    let iters: Int
+    let actualTotalBytes: Double
+    if numVec4 >= 4 * gridThreads {
+        iters = max(1, targetBytes / bufBytes)
+        actualTotalBytes = Double(bufBytes) * Double(iters)
+    } else {
+        // Each iteration in the small-buffer branch reads 4 float4s (64 bytes) per thread
+        let bytesPerIter = gridThreads * 64
+        iters = max(1, targetBytes / bytesPerIter)
+        actualTotalBytes = Double(bytesPerIter) * Double(iters)
+    }
 
     var params = Params(
         num_vec4: UInt32(numVec4),
         iters: UInt32(iters),
-        stride_threads: UInt32(gridThreads)
+        stride_threads: UInt32(gridThreads),
+        mask: mask
     )
 
     guard let cmdBuf = queue.makeCommandBuffer(),
@@ -140,17 +164,17 @@ func runOnce(bufBytes: Int, targetBytes: Int) -> (gbps: Double, ms: Double) {
     enc.setBuffer(sinkBuf, offset: 0, index: 1)
     enc.setBytes(&params, length: MemoryLayout<Params>.stride, index: 2)
 
-    let tgCount = MTLSize(width: gridThreads / tgSize, height: 1, depth: 1)
-    let tgDims = MTLSize(width: tgSize, height: 1, depth: 1)
-    enc.dispatchThreadgroups(tgCount, threadsPerThreadgroup: tgDims)
+    enc.dispatchThreadgroups(
+        MTLSize(width: gridThreads / tgSize, height: 1, depth: 1),
+        threadsPerThreadgroup: MTLSize(width: tgSize, height: 1, depth: 1)
+    )
     enc.endEncoding()
 
     cmdBuf.commit()
     cmdBuf.waitUntilCompleted()
 
     let elapsed = cmdBuf.gpuEndTime - cmdBuf.gpuStartTime
-    let totalBytes = Double(bufBytes) * Double(iters)
-    let gbps = (totalBytes / 1e9) / elapsed
+    let gbps = (actualTotalBytes / 1e9) / elapsed
     return (gbps, elapsed * 1000.0)
 }
 
@@ -162,7 +186,7 @@ for _ in 0..<4 {
 var csvLines = ["size_kib,size_bytes,bandwidth_gbps,gpu_time_ms"]
 
 print("")
-print(String(format: "%10s | %12s | %10s", "Size", "Bandwidth", "GPU Time"))
+print("      Size |    Bandwidth |   GPU Time")
 print(String(repeating: "-", count: 40))
 
 let targetBytes = 1024 * 1024 * 1024 // 1 GiB read per timed launch
@@ -170,7 +194,6 @@ let trials = 5
 
 for kib in sizesKiB {
     let bytes = kib * 1024
-    // 1 warmup at this size to prime cache
     _ = runOnce(bufBytes: bytes, targetBytes: min(targetBytes, max(bytes, 128 * 1024 * 1024)))
 
     var runs: [(gbps: Double, ms: Double)] = []
